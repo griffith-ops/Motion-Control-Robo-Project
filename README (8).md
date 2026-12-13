@@ -106,9 +106,9 @@ The planned stops happen **wherever the robot is**, including in the middle of t
 
 Drawn from the pin numbers in the final sketch. Every connection shown is a signal wire to the Arduino.
 
-<img src="Design%20Files/circuit_diagram.png" alt="Circuit diagram of the robot" width="800">
+<img src="Photos/circuit_diagram.png" alt="Circuit diagram of the robot" width="800">
 
-Diagram: [Circuit diagram](Design%20Files/circuit_diagram.png)
+Diagram: [Circuit diagram](Photos/circuit_diagram.png)
 
 Power wiring and resistor values are not shown (TODO: add them if you want a full schematic). The RGB LED is common anode: its common leg goes to 5V and a pin set LOW turns that colour on.
 
@@ -301,8 +301,8 @@ Test videos were recorded on 8 Nov, 13 Nov, 22 Nov, 23 Nov and 8 Dec 2026 (see t
 Motion-Control-Robo-Project/
 ├── Final Code/              Final sketch, drive_stops_anywhere.ino (upload this one)
 ├── Iterations/              Every version run on the bot, built up one component at a time
-├── Design Files/            Circuit diagram and design files
-├── Photos/                  Final robot, test track, encoder and serial monitor evidence
+├── Design Files/            Banner and design files
+├── Photos/                  Final robot, test track, circuit diagram, encoder and serial monitor evidence
 ├── Videos/                  Other videos (the main test videos are linked from Google Drive)
 └── README.md
 ```
