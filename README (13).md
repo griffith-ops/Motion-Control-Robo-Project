@@ -17,6 +17,13 @@ Photo: [Final bot pic 2](Photos/Final%20bot%20pic%202.jpg)
 
 </div>
 
+## Team
+
+| Name | MISIS No. |
+| --- | --- |
+| Griffith Arambhan | M01144663 |
+| Asbin Dony | M01155024 |
+
 ---
 
 ## Contents
@@ -31,7 +38,6 @@ Photo: [Final bot pic 2](Photos/Final%20bot%20pic%202.jpg)
 8. [Limitations](#limitations)
 9. [Development history](#development-history)
 10. [Repository structure](#repository-structure)
-11. [Team](#team)
 
 ---
 
@@ -141,6 +147,7 @@ All parts are integrated on the chassis: the HC-SR04 on a 3D-printed mount at th
 - **Encoders** are used for straight driving, because they measure distance travelled by each wheel directly.
 - **The ultrasonic sensor** is used for obstacle detection. Two readings in a row are needed before it acts, which filters single wrong readings.
 - **A PID-style correction** compares the left and right wheel counts every 20 ms and adjusts the two motor speeds.
+- **No IMU (gyroscope) was used.** The brief needs straight driving and a return to the original path, and the two encoders with error correction already did this well: the robot followed the line almost perfectly and came back from the dodge with a mean deviation of 0.5 cm. An IMU would have added another sensor to wire, read and calibrate, and the extra accuracy was not needed to meet the requirements. It remains a possible improvement (see Limitations).
 - **Timers based on `millis()`**, not `delay()`, run the LED blinking, the buzzer and the 3-second stop timer, so nothing freezes the robot while it moves.
 
 ## How the control works
@@ -320,13 +327,6 @@ Motion-Control-Robo-Project/
 ├── Videos/                  Other videos (the main test videos are linked from Google Drive)
 └── README.md
 ```
-
-## Team
-
-| Name | MISIS No. |
-| --- | --- |
-| Griffith Arambhan | M01144663 |
-| Asbin Dony | M01155024 |
 
 ## AI assistance
 
