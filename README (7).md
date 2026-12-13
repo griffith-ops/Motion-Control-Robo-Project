@@ -11,7 +11,7 @@
 
 *PDE4446 Motion Control, Coursework 1, MDX*
 
-<img src="Photos/Final%20bot%20pic%202.jpg" alt="The finished robot with all hardware integrated" width="450">
+<img src="Design%20Files/banner.gif" alt="PDE4446 Motion Control and Sensing, Robot Coursework: the finished robot with its components" width="100%">
 
 Photo: [Final bot pic 2](Photos/Final%20bot%20pic%202.jpg)
 
@@ -215,11 +215,11 @@ Photo: [Test Track with red tape and laser leveler](Photos/Test%20Track%20with%2
 
 ### Evidence from the tests
 
-**1. Why correction was needed (first encoder test).** In the first test of the encoders, before the correction was tuned, the left wheel counted more pulses than the right on every reading. After ten readings the left count was 8479 and the right count was 7741, a gap of 738 pulses (about 8.7 percent), so the robot would curve to the right.
+**1. Encoder pulses (initial testing).** Each line is one short interval: the pulses counted by the left and right wheel, and the PWM sent to each motor. The left wheel counted about 77 to 80 pulses in an interval while the right counted about 75 to 78, so the left was usually 1 to 3 pulses ahead. The motor PWM values stayed within 119 to 121, so only a very small difference between the two motors was needed to keep the wheels together.
 
-<img src="Photos/Encoder%20pulses.jpg" alt="Serial Monitor showing left and right encoder counts drifting apart" width="500">
+<img src="Photos/Encoder%20pulses.png" alt="Serial Monitor showing left and right pulses per interval with the left and right PWM" width="650">
 
-Photo: [Encoder pulses](Photos/Encoder%20pulses.jpg)
+Photo: [Encoder pulses](Photos/Encoder%20pulses.png)
 
 **2. After adding the correction.** The Serial Monitor shows the left and right counts, the error (left minus right) and the PWM sent to each motor to cancel it. With counts at about 26,500 on each wheel the error stayed between 0 and 2 pulses, and the PWM values shifted by a few steps either side to hold it there. (This log is from an earlier version of the sketch, which printed `err:` instead of `error:`.)
 
