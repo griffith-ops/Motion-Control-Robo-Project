@@ -2,7 +2,7 @@
 
 # Motion Control Robot
 
-**An Arduino robot that drives straight, stops on a timer, and dodges a cone**
+**An Arduino robot that drives straight, stops on a timer, and dodges a box**
 
 ![Arduino](https://img.shields.io/badge/Arduino-Uno-00979D?logo=arduino&logoColor=white)
 ![Language](https://img.shields.io/badge/Language-C%2B%2B%20(Arduino)-blue)
@@ -29,15 +29,16 @@ Photo: [Final bot pic 2](Photos/Final%20bot%20pic%202.jpg)
 ## Contents
 
 1. [The task](#the-task)
-2. [What the robot does](#what-the-robot-does)
-3. [System design](#system-design)
-4. [How the control works](#how-the-control-works)
-5. [Getting started](#getting-started)
-6. [Calibration guide](#calibration-guide)
-7. [Testing and results](#testing-and-results)
-8. [Limitations](#limitations)
-9. [Development history](#development-history)
-10. [Repository structure](#repository-structure)
+2. [The test object](#the-test-object)
+3. [What the robot does](#what-the-robot-does)
+4. [System design](#system-design)
+5. [How the control works](#how-the-control-works)
+6. [Getting started](#getting-started)
+7. [Calibration guide](#calibration-guide)
+8. [Testing and results](#testing-and-results)
+9. [Limitations](#limitations)
+10. [Development history](#development-history)
+11. [Repository structure](#repository-structure)
 
 ---
 
@@ -52,6 +53,14 @@ Build a mobile robot with sensors that travels along a defined route and:
 - shows the current operating mode on an **LED**.
 
 The test track is **446.8 cm** long. The fastest robot that meets every requirement earns a bonus.
+
+## The test object
+
+The robot was tested against a **box** as the obstacle, as well as the cone. The box measures **10 x 10 x 12 cm** (width x depth x height), and it was tested both upright and tilted.
+
+<img src="Photos/Box.jpg" alt="The test box, 10 x 10 x 12 cm" width="400">
+
+Photo: [Box](Photos/Box.jpg)
 
 ## What the robot does
 
