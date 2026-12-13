@@ -323,13 +323,21 @@ Motion-Control-Robo-Project/
 
 ## Team
 
-| Name |
-| --- |
-| Griffith Arambhan |
-| Asbin Dony |
+| Name | MISIS No. |
+| --- | --- |
+| Griffith Arambhan | M01144663 |
+| Asbin Dony | M01155024 |
 
 ## AI assistance
 
-<!-- Check your module's rules and keep, edit or remove this section as required. -->
+**Declaration:** AI (Claude, by Anthropic) was used as a **supplementary tool** to support our research and to help us find errors and debug the program. The robot was built, wired, tested and tuned by the team, and every change suggested by the AI was checked by running it on the robot before it was kept. The use of AI went through these stages:
 
-Claude (Anthropic) was used to help develop, simplify and explain parts of the Arduino code and to draft this README. All code was tested and tuned on the robot by the team.
+| Stage | How AI was used |
+| --- | --- |
+| 1. Understanding the brief and researching the approach | Helped read the coursework brief and compare ways to meet each requirement, for example using encoders to drive straight, how to time the stops, and how to detect and avoid the cone with an ultrasonic sensor. |
+| 2. Building the code step by step | Helped with example code and explanations for each feature as it was added (straight driving, obstacle detection, planned stops, RGB LED, LCD and buzzer). Each version was tested on the robot and kept in the `Iterations` folder. |
+| 3. Finding errors and debugging | Helped read Serial Monitor output and explain faults such as the robot drifting to one side, the startup veer, and the robot driving in a circle. Also helped find wiring and logic mistakes, for example swapped sleep pins. |
+| 4. Tuning and testing | Explained which values to change (speed, `trim`, the PID constants, distances, turn angles, pulses per degree), so the team could tune them on the track and record the results. |
+| 5. Cleaning up and explaining the code | Helped make the final sketch easier to read and explained it line by line, so the team can present and defend it. |
+| 6. Documentation | Helped draft and structure this README, the circuit diagram and the banner. The photos, videos, test data, dates and results are the team's own. |
+
