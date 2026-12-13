@@ -81,13 +81,27 @@ The planned stops happen **wherever the robot is**, including in the middle of t
 | Part | Role | Why it was chosen |
 | --- | --- | --- |
 | Arduino Uno | Main controller (the Serial Monitor shows an Arduino UNO) | Two hardware interrupt pins (2 and 3) for the encoders |
-| 2-wheel robot car chassis kit with two DC motors | Platform | Supplied reference chassis |
+| [Pololu Chassis Kit for TI-RSLK MAX](https://www.pololu.com/product/3670) (made by Pololu): TI-RSLK chassis board v1.0, two DC motors, wheels | Platform | Supplied reference chassis. The board carries the motor drivers and the wheel encoder connections |
 | Encoder discs with optical sensors, one per wheel | Measure wheel rotation | Counting pulses measures real distance and lets the robot compare the two wheels, so it can drive straight. Timing alone drifts with battery level and floor grip |
 | HC-SR04 ultrasonic sensor (front) | Distance to obstacle | Cheap, and a wide enough beam to find a 130 mm cone. Range is far beyond the 60 cm needed |
-| Dual DC motor driver | Drives both motors | TODO: add model. Uses PWM, direction and sleep pins |
+| TI DRV8838 motor drivers (one per motor, on the Pololu TI-RSLK chassis board) | Drive the two motors | Built into the supplied chassis board. Each is controlled with a PWM, a direction and a sleep pin |
 | RGB LED (common anode) | Operating mode | Required by the brief. Colour per mode |
 | 1602 LCD with I2C backpack | Mode text | Makes each state readable at the demo |
 | Active buzzer (TMB12A05) | Audible alarm | Start beep and a reversing alarm during the dodge |
+
+### The chassis kit
+
+The robot is built on the **Pololu Chassis Kit for TI-RSLK MAX**, made by **Pololu** (the chassis board is the TI-RSLK Chassis Board v1.0). It can be bought here: [Pololu Chassis Kit for TI-RSLK MAX](https://www.pololu.com/product/3670).
+
+<img src="Design%20Files/Kit.png" alt="Pololu Chassis Kit for TI-RSLK MAX" width="450">
+
+Photo: [Kit](Design%20Files/Kit.png)
+
+The Pololu pinout diagram for the board shows where each signal comes out, and was used to choose and check the pins listed in the pin map below.
+
+<img src="Photos/Pololu%20Pinout%20Diagram.png" alt="Pololu pinout diagram" width="700">
+
+Diagram: [Pololu Pinout Diagram](Photos/Pololu%20Pinout%20Diagram.png)
 
 ### Pin map
 
@@ -110,7 +124,9 @@ Drawn from the pin numbers in the final sketch. Every connection shown is a sign
 
 Diagram: [Circuit diagram](Photos/circuit_diagram.png)
 
-Power wiring and resistor values are not shown (TODO: add them if you want a full schematic). The RGB LED is common anode: its common leg goes to 5V and a pin set LOW turns that colour on.
+**Power.** The kit has a compartment underneath the chassis for the battery pack, which takes 6 x AA batteries. A stable 5 V is supplied to the board, which in turn powers the motors and the other components. The wiring in the diagram above shows signal connections only.
+
+**RGB LED.** The LED is common anode, so its common (positive) leg goes to 5 V and a pin set LOW turns that colour on. Three 220 ohm resistors are used with the LED, one for each colour.
 
 ### The finished robot
 
@@ -143,7 +159,7 @@ right PWM = speed + trim + fix
 
 ### 2. Planned stops
 
-A timer counts 3 seconds of route time. When it is reached, the robot stops for 1 second (red LED, "Stop n of 3"), then the timer restarts. This happens 3 times. The timer keeps counting during the obstacle dodge, so a stop can happen at any point on the route.
+A timer counts 3 seconds of route time. When it is reached, the robot stops for 1 second (red LED, "Stop n of 3"), then the timer restarts. This happens 3 times, so the stops happen at about 3 s, 7 s and 11 s after the start. The stops depend only on time, not on distance. The timer keeps counting during the obstacle dodge, so a stop can happen at any point on the route.
 
 ### 3. Obstacle detection and speed reduction
 
@@ -247,25 +263,23 @@ The videos are hosted on Google Drive (click a name to watch). Make sure each Dr
 
 ### Results table
 
-<!-- TODO: fill in your own recorded results. Do not leave invented numbers. -->
+Results from the final rig. Straight-line driving and the dodge can be seen in the test videos above.
 
-Each requirement was tested several times. Results are recorded below.
-
-| Test | What was measured | Runs | Result | Changes made because of this test |
-| --- | --- | --- | --- | --- |
-| Straight line | Sideways drift over the track (cm) | TODO | TODO | TODO |
-| Stop positions | Distance of each of the 3 stops from the start (cm) | TODO | TODO | TODO |
-| Stop duration | Time stopped (s) | TODO | TODO | TODO |
-| Obstacle detection | Detected and slowed before the cone (yes or no) | TODO | TODO | TODO |
-| Dodge | Cone not hit, robot back on the line (yes or no, offset in cm) | TODO | TODO | TODO |
-| Mode LEDs | Correct colour in every mode | TODO | TODO | TODO |
-| Full run | Total time over 446.8 cm (s) | TODO | TODO | TODO |
+| Test | What was checked | Result |
+| --- | --- | --- |
+| Straight line | Following the line over the track | Followed the line almost perfectly with the error correction on (see the videos). The sideways drift was not measured in cm |
+| Stops | When the stops happen | A stop each time the stop timer reaches 3 s, 7 s and 11 s after the start. The stops depend only on time, not on distance |
+| Stop duration | Time stopped | 1 s, three times, then the robot carries on until the finish |
+| Obstacle detection | The robot detects the object and slows down. Tested with the cone and with a box of 10 x 10 x 12 cm, each upright and tilted | Yes. It detected the object and slowed down in every case |
+| Dodge | Avoids the object and returns to the line | Avoided the object well and returned to the line with a mean deviation of 0.5 cm |
+| Mode LEDs | Correct colour in every mode | Yes, correct in every mode |
+| Full run | Completes the track and all requirements | Yes. The total time over 446.8 cm was not recorded |
 
 Photos of the tests are in [`Photos`](Photos). The videos are linked in the table above.
 
 ### Discussion
 
-TODO: write 3 to 5 sentences. What worked well, what you fixed, and what the data shows.
+The connections to the different hardware and components went well. The encoder data shows that one motor turns more than the other when there is no feedback, so the robot drifts to one side (in the logs the left wheel counts more pulses than the right). Adding error correction from the encoders, with three tuning constants (Kp, Ki, Kd) and a trim offset, made the robot follow the line almost perfectly, as seen in the videos. We first considered adding an IMU to help the robot get back onto the line after the dodge, but the encoder correction turned out to be enough.
 
 ## Limitations
 
@@ -284,16 +298,16 @@ The code was built step by step on the robot. The [`Iterations`](Iterations) fol
 
 | Date | Milestone |
 | --- | --- |
-| TODO | First attempt, basic motor control |
-| TODO | Straight driving with encoders, startup veer fixed |
-| TODO | Obstacle detection and first dodge (90 degree turns) |
-| TODO | Planned stops, slow-down zone |
-| TODO | RGB LED modes, LCD messages, buzzer |
-| TODO | Smooth dodge with curves, tuned on the track |
+| 8 Nov 2026 | First attempt, basic motor control |
+| 15 Nov 2026 | Straight driving with encoders, startup veer fixed |
+| 15 Nov 2026 | Obstacle detection and first dodge (90 degree turns) |
+| 15 Nov 2026 | Planned stops, slow-down zone |
+| 21 Nov 2026 | RGB LED modes, LCD messages, buzzer |
 | 22 Nov 2026 | `drive_stops_anywhere`: planned stops can happen in the middle of the dodge (this version is in `Iterations`) |
+| 6 Dec 2026 | Smooth dodge with curves, tuned on the track |
 | 8 Dec 2026 | Latest test videos recorded |
 
-Test videos were recorded on 8 Nov, 13 Nov, 22 Nov, 23 Nov and 8 Dec 2026 (see the file names in [`Videos`](Videos)).
+Test videos were recorded on 8 Nov, 13 Nov, 22 Nov, 23 Nov and 8 Dec 2026.
 
 ## Repository structure
 
@@ -309,10 +323,10 @@ Motion-Control-Robo-Project/
 
 ## Team
 
-| Name | Contribution |
-| --- | --- |
-| TODO | TODO |
-| TODO | TODO |
+| Name |
+| --- |
+| Griffith Arambhan |
+| Asbin Dony |
 
 ## AI assistance
 
