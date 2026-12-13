@@ -1,0 +1,321 @@
+<div align="center">
+
+# Motion Control Robot
+
+**An Arduino robot that drives straight, stops on a timer, and dodges a cone**
+
+![Arduino](https://img.shields.io/badge/Arduino-Uno-00979D?logo=arduino&logoColor=white)
+![Language](https://img.shields.io/badge/Language-C%2B%2B%20(Arduino)-blue)
+![Module](https://img.shields.io/badge/Module-PDE4446-orange)
+![Status](https://img.shields.io/badge/Status-Complete-brightgreen)
+
+*PDE4446 Motion Control, Coursework 1, MDX*
+
+<img src="Photos/final_bot_pic_2.jpg" alt="The finished robot with all hardware integrated" width="450">
+
+Photo: [Final bot pic 2](Photos/final_bot_pic_2.jpg)
+
+</div>
+
+---
+
+## Contents
+
+1. [The task](#the-task)
+2. [What the robot does](#what-the-robot-does)
+3. [System design](#system-design)
+4. [How the control works](#how-the-control-works)
+5. [Getting started](#getting-started)
+6. [Calibration guide](#calibration-guide)
+7. [Testing and results](#testing-and-results)
+8. [Limitations](#limitations)
+9. [Development history](#development-history)
+10. [Repository structure](#repository-structure)
+11. [Team](#team)
+
+---
+
+## The task
+
+Build a mobile robot with sensors that travels along a defined route and:
+
+- drives in a straight line,
+- stops **three times, every three seconds**, waiting **1 second** at each stop,
+- detects a randomly placed obstacle (a plastic cone, 130 mm x 130 mm x 165 mm), **reduces speed**, and navigates around it,
+- returns to the original path and normal speed,
+- shows the current operating mode on an **LED**.
+
+The test track is **446.8 cm** long. The fastest robot that meets every requirement earns a bonus.
+
+## What the robot does
+
+| Mode | RGB LED | LCD message | Buzzer |
+| --- | --- | --- | --- |
+| Waiting to start | Red | Hello MDX / PDE4446 CW 1, then "Lets go yeah!!!" | One beep |
+| Normal driving | Green | Driving Straight | Silent |
+| Slowing down (object within 60 cm) | Blue | Slowing Down / Object ahead | Silent |
+| Planned stop (1 s) | Red | Stopped / Stop n of 3 | Silent |
+| Dodging the obstacle | Blinking red and yellow | Turning right, Moving away, Curving left, Passing object, Returning to the line, Curving right | Reversing-style beeps |
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Waiting: power on
+    Waiting --> Driving: welcome ends
+    Driving --> Stopped: 3 s timer
+    Stopped --> Driving: after 1 s
+    Driving --> Slowing: under 60 cm
+    Slowing --> Driving: clear
+    Slowing --> Dodging: under 20 cm
+    Dodging --> Stopped: 3 s timer
+    Stopped --> Dodging: resume move
+    Dodging --> Driving: back on line
+```
+
+The planned stops happen **wherever the robot is**, including in the middle of the obstacle dodge. A stop that interrupts the dodge pauses the current move, waits 1 second, and carries on exactly where it paused.
+
+## System design
+
+### Components
+
+| Part | Role | Why it was chosen |
+| --- | --- | --- |
+| Arduino Uno | Main controller (the Serial Monitor shows an Arduino UNO) | Two hardware interrupt pins (2 and 3) for the encoders |
+| 2-wheel robot car chassis kit with two DC motors | Platform | Supplied reference chassis |
+| Encoder discs with optical sensors, one per wheel | Measure wheel rotation | Counting pulses measures real distance and lets the robot compare the two wheels, so it can drive straight. Timing alone drifts with battery level and floor grip |
+| HC-SR04 ultrasonic sensor (front) | Distance to obstacle | Cheap, and a wide enough beam to find a 130 mm cone. Range is far beyond the 60 cm needed |
+| Dual DC motor driver | Drives both motors | TODO: add model. Uses PWM, direction and sleep pins |
+| RGB LED (common anode) | Operating mode | Required by the brief. Colour per mode |
+| 1602 LCD with I2C backpack | Mode text | Makes each state readable at the demo |
+| Active buzzer (TMB12A05) | Audible alarm | Start beep and a reversing alarm during the dodge |
+
+### Pin map
+
+| Pin | Connected to | Pin | Connected to |
+| --- | --- | --- | --- |
+| D9 | Left motor PWM | D2 | Left encoder (interrupt) |
+| D10 | Right motor PWM | D3 | Right encoder (interrupt) |
+| D8 | Left motor direction | D12 | Ultrasonic echo |
+| D7 | Right motor direction | D13 | Ultrasonic trigger |
+| D4 | Left driver sleep | D11 | LED red |
+| D5 | Right driver sleep | D6 | LED green |
+| A4 (SDA) | LCD data | A0 | LED blue |
+| A5 (SCL) | LCD clock | A1 | Buzzer |
+
+### Circuit diagram
+
+Drawn from the pin numbers in the final sketch. Every connection shown is a signal wire to the Arduino.
+
+<img src="Design%20Files/circuit_diagram.png" alt="Circuit diagram of the robot" width="800">
+
+Diagram: [Circuit diagram](Design%20Files/circuit_diagram.png)
+
+Power wiring and resistor values are not shown (TODO: add them if you want a full schematic). The RGB LED is common anode: its common leg goes to 5V and a pin set LOW turns that colour on.
+
+### The finished robot
+
+<img src="Photos/final_bot_pic_2.jpg" alt="Final robot, all hardware integrated" width="450">
+
+Photo: [Final bot pic 2](Photos/final_bot_pic_2.jpg)
+
+All parts are integrated on the chassis: the HC-SR04 on a 3D-printed mount at the front, the LCD and power switch on top of a 3D-printed case that holds the wiring, and the encoders on the motor and wheel assemblies.
+
+### Sensor and control choices
+
+- **Encoders** are used for straight driving, because they measure distance travelled by each wheel directly.
+- **The ultrasonic sensor** is used for obstacle detection. Two readings in a row are needed before it acts, which filters single wrong readings.
+- **A PID-style correction** compares the left and right wheel counts every 20 ms and adjusts the two motor speeds.
+- **Timers based on `millis()`**, not `delay()`, run the LED blinking, the buzzer and the 3-second stop timer, so nothing freezes the robot while it moves.
+
+## How the control works
+
+### 1. Driving straight
+
+Every 20 ms the code reads both encoder counts and calculates `error = left - right`. A positive error means the left wheel is ahead. The correction is:
+
+```
+fix = Kp * error + Ki * (sum of past errors) + Kd * (change in error)
+left PWM  = speed - trim - fix
+right PWM = speed + trim + fix
+```
+
+`trim` is a fixed offset that evens out the two motors. After every start or stop, the speed ramps up over 600 ms to avoid wheel slip and veering.
+
+### 2. Planned stops
+
+A timer counts 3 seconds of route time. When it is reached, the robot stops for 1 second (red LED, "Stop n of 3"), then the timer restarts. This happens 3 times. The timer keeps counting during the obstacle dodge, so a stop can happen at any point on the route.
+
+### 3. Obstacle detection and speed reduction
+
+| Distance | Behaviour |
+| --- | --- |
+| Below 60 cm | Slow mode: speed capped at 70, blue LED |
+| Below 20 cm | Stop, then start the dodge |
+
+### 4. The dodge
+
+The dodge is a smooth lane change. The robot stops once, turns on the spot, then never stops again until it is back on the line.
+
+```mermaid
+flowchart TD
+    A[Stop and show Obstacle Detected] --> B[Turn right 45 degrees on the spot]
+    B --> C[Straight leg away from the line, 350 pulses]
+    C --> D[Curve left 45 degrees]
+    D --> E[Straight leg past the cone, 200 pulses]
+    E --> F[Curve left 45 degrees]
+    F --> G[Straight leg back to the line, 370 pulses]
+    G --> H[Curve right 45 degrees]
+    H --> I[Ramp up to full speed, LED green]
+```
+
+Angles are converted to encoder pulses with two calibration numbers: 2.0 pulses per degree for the turn on the spot, and 4.0 for the curves. Curves keep the inner wheel at 10% of the outer wheel's distance (`arc_ratio = 0.10`).
+
+## Getting started
+
+### Requirements
+
+- Arduino IDE
+- The **LiquidCrystal I2C** library (Arduino IDE: Sketch > Include Library > Manage Libraries)
+- The robot wired as in the pin map above
+
+### Run it
+
+1. Clone or download this repository.
+2. Open `Final Code/drive_stops_anywhere.ino` in the Arduino IDE. The IDE will offer to move it into a folder called `drive_stops_anywhere`. Click **OK**.
+3. Select your board and port, then click **Upload**.
+4. Put the robot on the start line and switch it on. The LCD shows the welcome message for about 3 seconds, then the robot drives.
+5. Open the Serial Monitor at **115200 baud**. It first prints a table of the first 75 control steps (time, left and right counts, error, left and right PWM) as comma separated values, then one status line every 250 ms.
+
+If the LCD stays blank, change the I2C address from `0x27` to `0x3F`. If the LED colours are reversed, swap `led_on` and `led_off`. If the buzzer is silent when it should sound, swap `buzzer_on` and `buzzer_off`.
+
+## Calibration guide
+
+All tuning values are at the top of the sketch.
+
+| Goal | Change |
+| --- | --- |
+| Faster or slower straight driving | `full_speed`, then adjust `trim` (it changes with speed) |
+| Robot drifts to one side | `trim` |
+| Slow down earlier or later | `slow_distance`, `slow_speed` |
+| Stop closer to or further from the cone | `obstacle_distance` |
+| Turns too big or too small | `pivot_pulses_per_degree` and `arc_pulses_per_degree` (keep the second twice the first) |
+| Dodge ends left or right of the line | `diagonal_back_pulses` (longer ends further left) |
+| Tighter or wider curves | `arc_ratio` (smaller is tighter) |
+| Dodge too short to clear the cone | `pass_pulses` |
+
+## Testing and results
+
+### Test track
+
+The track is two parallel straight lines, one for each wheel. They were marked with a **self-levelling laser level**, so they are straight and parallel, and red insulation tape was stuck along the laser lines. Each wheel follows its own tape line, so any drift is easy to see.
+
+<img src="Photos/test_track_red_tape_laser_leveler.jpg" alt="Test track: two red tape lines laid out with a laser level" width="400">
+
+Photo: [Test Track with red tape and laser leveler](Photos/test_track_red_tape_laser_leveler.jpg)
+
+### Evidence from the tests
+
+**1. Why correction was needed (first encoder test).** In the first test of the encoders, before the correction was tuned, the left wheel counted more pulses than the right on every reading. After ten readings the left count was 8479 and the right count was 7741, a gap of 738 pulses (about 8.7 percent), so the robot would curve to the right.
+
+<img src="Photos/encoder_pulses_initial_test.jpg" alt="Serial Monitor showing left and right encoder counts drifting apart" width="500">
+
+Photo: [Encoder pulses](Photos/encoder_pulses_initial_test.jpg)
+
+**2. After adding the correction.** The Serial Monitor shows the left and right counts, the error (left minus right) and the PWM sent to each motor to cancel it. With counts at about 26,500 on each wheel the error stayed between 0 and 2 pulses, and the PWM values shifted by a few steps either side to hold it there. (This log is from an earlier version of the sketch, which printed `err:` instead of `error:`.)
+
+<img src="Photos/serial_monitor_encoder_pulses_and_error.png" alt="Serial Monitor with left, right, error and PWM" width="650">
+
+Screenshot: [Serial monitor_encoder pulses and error](Photos/serial_monitor_encoder_pulses_and_error.png)
+
+**3. The error fix in the code.** The correction combines the three terms and is then limited, and the sum of past errors is kept between -200 and 200 so it cannot grow without limit:
+
+<img src="Photos/error_fix_in_code.png" alt="The PID correction lines in the sketch" width="550">
+
+Screenshot: [Error fix in code](Photos/error_fix_in_code.png)
+
+### Test videos
+
+The videos are in the [`Videos`](Videos) folder.
+
+| Video | What it shows |
+| --- | --- |
+| [Initial component setup on breadboard](Videos/Initial%20component%20setup%20on%20breadboard.mp4) | Every component tested on a breadboard before the real rig was built |
+| [Initial Run](Videos/Initial%20Run.mp4) | One of the first runs, before the 3D-printed parts and proper mounting |
+| [LCD display with status](Videos/LCD%20display%20with%20status.mp4) | The LCD showing the course name, the start, the stops, the turning and the obstacle avoidance |
+| [Run with obstacle upright](Videos/Run%20with%20obstacle%20upright.mp4) | The final test run with a mock cone of similar size to the coursework cone, standing upright |
+| [Run with obstacle in tilted](Videos/Run%20with%20obstacle%20in%20tilted.mp4) | The final test run at home with the mock cone tilted |
+
+### Results table
+
+<!-- TODO: fill in your own recorded results. Do not leave invented numbers. -->
+
+Each requirement was tested several times. Results are recorded below.
+
+| Test | What was measured | Runs | Result | Changes made because of this test |
+| --- | --- | --- | --- | --- |
+| Straight line | Sideways drift over the track (cm) | TODO | TODO | TODO |
+| Stop positions | Distance of each of the 3 stops from the start (cm) | TODO | TODO | TODO |
+| Stop duration | Time stopped (s) | TODO | TODO | TODO |
+| Obstacle detection | Detected and slowed before the cone (yes or no) | TODO | TODO | TODO |
+| Dodge | Cone not hit, robot back on the line (yes or no, offset in cm) | TODO | TODO | TODO |
+| Mode LEDs | Correct colour in every mode | TODO | TODO | TODO |
+| Full run | Total time over 446.8 cm (s) | TODO | TODO | TODO |
+
+Photos and videos of the tests are in [`Photos`](Photos) and [`Videos`](Videos).
+
+### Discussion
+
+TODO: write 3 to 5 sentences. What worked well, what you fixed, and what the data shows.
+
+## Limitations
+
+- **The dodge is a fixed path.** It is measured in encoder pulses and the sensor is not used during it. It works for a cone of the expected size with free space on the right, but it cannot adapt to a different obstacle.
+- **Stop positions depend on time, not distance.** A stop period that contains the dodge covers less ground, so the three stops are not always evenly spaced.
+- **Stops at speed coast a little.** The motors are cut straight to zero, so the robot rolls on slightly, and the stop position varies from run to run.
+- **Calibration depends on conditions.** Battery charge, floor surface and wheel slip change the best values for `trim` and the pulse counts, so they need re-checking before a run.
+- **Narrow sensor beam.** The ultrasonic sensor can miss a thin or angled object, or read it wrongly. Two readings in a row reduce, but do not remove, this.
+- **Only the first obstacle is dodged** and only to the right.
+
+Possible improvements: a gyroscope (for example an MPU6050 on the same I2C bus) for accurate heading, a side-facing ultrasonic sensor to adapt the pass distance, and a short ramp-down before each planned stop.
+
+## Development history
+
+The code was built step by step on the robot. The [`Iterations`](Iterations) folder holds **every version that was run on the robot**, including the first attempt. Components were added **gradually, one feature at a time** (straight driving, then obstacle detection, then stops, then the LED, LCD and buzzer) instead of adding everything in one go. That way each new part could be tested on its own, and the versions could be compared to find which code worked best. The history was uploaded to GitHub on 13 December 2026, so earlier work appears in the commits as a single upload.
+
+| Date | Milestone |
+| --- | --- |
+| TODO | First attempt, basic motor control |
+| TODO | Straight driving with encoders, startup veer fixed |
+| TODO | Obstacle detection and first dodge (90 degree turns) |
+| TODO | Planned stops, slow-down zone |
+| TODO | RGB LED modes, LCD messages, buzzer |
+| TODO | Smooth dodge with curves, tuned on the track |
+| 22 Nov 2026 | `drive_stops_anywhere`: planned stops can happen in the middle of the dodge (this version is in `Iterations`) |
+| 8 Dec 2026 | Latest test videos recorded |
+
+Test videos were recorded on 8 Nov, 13 Nov, 22 Nov, 23 Nov and 8 Dec 2026 (see the file names in [`Videos`](Videos)).
+
+## Repository structure
+
+```
+Motion-Control-Robo-Project/
+├── Final Code/              Final sketch, drive_stops_anywhere.ino (upload this one)
+├── Iterations/              Every version run on the bot, built up one component at a time
+├── Design Files/            Circuit diagram and design files
+├── Photos/                  Final robot, test track, encoder and serial monitor evidence
+├── Videos/                  Test videos (breadboard, first run, LCD, obstacle runs)
+└── README.md
+```
+
+## Team
+
+| Name | Contribution |
+| --- | --- |
+| TODO | TODO |
+| TODO | TODO |
+
+## AI assistance
+
+<!-- Check your module's rules and keep, edit or remove this section as required. -->
+
+Claude (Anthropic) was used to help develop, simplify and explain parts of the Arduino code and to draft this README. All code was tested and tuned on the robot by the team.
