@@ -1,0 +1,679 @@
+// Robot drives straight by keeping both wheels' encoder counts equal.
+// Every 3 seconds of driving it stops for 1 second (3 times in total).
+// If the front ultrasonic sensor sees an object it slows down, then stops when close,
+// then changes lane and merges back onto the line it was following:
+//   stop -> turn right on the spot -> drive diagonally away from the line
+//   -> curve left (facing forward again) -> drive past the object
+//   -> curve left -> drive diagonally back to the line
+//   -> curve right (facing forward again) -> speed back up to normal speed
+// After the first turn the robot never stops: straight legs and curves flow together.
+//
+// RGB LED shows the current mode:
+//   GREEN           = normal straight driving
+//   BLUE            = slowing down / slow driving (object ahead)
+//   RED             = stopped (planned stop, or waiting at the start)
+//   RED/YELLOW blink = dodging the obstacle
+
+// ---------- PIN NUMBERS ----------
+int left_pwm_pin = 9;
+int right_pwm_pin = 10;
+int left_dir_pin = 8;
+int right_dir_pin = 7;
+int left_sleep_pin = 4;
+int right_sleep_pin = 5;
+int left_encoder_pin = 2;
+int right_encoder_pin = 3;
+int echo_pin = 12;
+int trigger_pin = 13;
+
+int red_led_pin = 11;
+int green_led_pin = 6;
+int blue_led_pin = A0;     // an analog pin, used here as a normal on/off output
+
+// ---------- ENCODER COUNTS ----------
+volatile long left_count = 0;
+volatile long right_count = 0;
+
+// ---------- SPEED SETTINGS ----------
+int full_speed = 100;      // normal driving speed (0-255)
+int start_speed = 50;      // speed we begin the ramp at after a planned stop
+int ramp_time = 600;       // how many ms to take going from the ramp's start speed to full_speed
+int trim = 5;              // permanent boost for the right motor / cut for the left
+
+int ramp_start_speed = 50; // the speed the current ramp starts from (set when we restart)
+
+// ---------- CORRECTION SETTINGS ----------
+float Kp = 2.0;
+float Ki = 0.05;
+float Kd = 1.0;
+int max_fix = 30;
+
+float total_error = 0;
+long old_error = 0;
+
+// ---------- PLANNED STOP SETTINGS ----------
+int stop_every = 3000;        // ms of driving between stops
+int stop_length = 1000;       // ms to wait at each stop
+int max_stops = 3;            // how many stops in total
+
+int stop_count = 0;           // how many stops we have done so far
+unsigned long drive_ms = 0;   // time spent actually driving since the last stop
+                              // (time spent stopped or dodging an obstacle is NOT counted)
+
+// ---------- OBSTACLE DETECTION SETTINGS ----------
+int obstacle_distance = 20;   // cm. Object closer than this = obstacle. Raise it if the
+                              // robot stops too close (it needs room to stop at high speed)
+int slow_distance = 60;       // cm. Object closer than this = slow down (but keep driving)
+int slow_speed = 70;         // PWM speed used while an object is in the slow-down zone
+
+bool slow_mode = false;       // true while the robot is slowing down for an object
+int slow_count = 0;           // how many readings in a row said "object is in the slow zone"
+int max_avoidances = 1;       // how many obstacles to dodge (1 = only the first one)
+
+int avoid_count = 0;          // how many obstacles we have dodged so far
+int close_count = 0;          // how many readings in a row said "object is close"
+unsigned long last_sensor_time = 0;
+
+// ---------- DODGE SETTINGS (the smooth lane change) ----------
+int avoid_angle = 45;         // degrees to turn away from the line (and back again)
+int final_arc_angle = 40;     // angle of the last right curve (lower = less sharp turn to the right)
+int settle_time = 300;        // ms to wait after stopping for the obstacle
+int pivot_pause = 100;        // ms to wait after the first turn on the spot
+
+// The first turn is on the spot. 180 pulses = 90 degrees, so 2.0 pulses per degree
+float pivot_pulses_per_degree = 2.0;
+int turn_speed = 60;         // PWM used for that turn on the spot
+
+int dodge_speed = 60;        // PWM for the straight legs, and for the faster wheel in curves
+
+// Lengths of the straight legs, in encoder pulses  <-- CALIBRATE
+int diagonal_out_pulses = 350;    // leg away from the line
+int pass_pulses = 200;            // leg beside the object (at least the object's length)
+int diagonal_back_pulses = 450;   // leg back toward the line. Tune this so the robot lands on the line:
+                                  // longer = ends further left, shorter = ends further right
+
+// Curves (both wheels keep moving, the inner wheel just goes slower)  <-- CALIBRATE
+float arc_ratio = 0.10;            // inner wheel travels this fraction of the outer wheel
+                                  // (smaller = tighter curve, 1.0 would be a straight line)
+float arc_pulses_per_degree = 4.0;  // how much further the outer wheel goes per degree turned
+                                    // (twice the pivot value above)
+
+// ---------- LED SETTINGS ----------
+// Common-anode LED: the shared leg goes to 5V, so a pin set LOW turns that colour ON.
+// If your colours come out reversed (on when they should be off), swap these two.
+int led_on = LOW;
+int led_off = HIGH;
+
+int blink_time = 250;         // ms between red and yellow while dodging
+unsigned long last_blink = 0;
+bool blink_is_red = true;
+
+// ---------- TIMING ----------
+int check_every = 20;
+unsigned long last_check = 0;
+unsigned long start_time = 0;
+
+// ---------- STARTUP LOG (first 1.5 seconds) ----------
+int log_size = 75;
+int log_time[75];
+int log_left[75];
+int log_right[75];
+int log_left_pwm[75];
+int log_right_pwm[75];
+int log_position = 0;
+bool log_printed = false;
+unsigned long last_print = 0;
+
+
+// ---------- INTERRUPT FUNCTIONS ----------
+void count_left()
+{
+  left_count++;
+}
+
+void count_right()
+{
+  right_count++;
+}
+
+
+// ---------- SMALL HELPER FUNCTIONS ----------
+
+// Safe way to read the counts (pauses interrupts for a moment)
+long get_left()
+{
+  noInterrupts();
+  long c = left_count;
+  interrupts();
+  return c;
+}
+
+long get_right()
+{
+  noInterrupts();
+  long c = right_count;
+  interrupts();
+  return c;
+}
+
+void reset_counts()
+{
+  noInterrupts();
+  left_count = 0;
+  right_count = 0;
+  interrupts();
+}
+
+void stop_robot()
+{
+  analogWrite(left_pwm_pin, 0);
+  analogWrite(right_pwm_pin, 0);
+}
+
+// Returns the distance in cm, or 999 if nothing was seen
+long read_distance()
+{
+  digitalWrite(trigger_pin, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trigger_pin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigger_pin, LOW);
+
+  // Wait max 6000 microseconds for the echo (about 1 metre).
+  // A short wait keeps the main loop fast when nothing is in front.
+  long duration = pulseIn(echo_pin, HIGH, 6000);
+  if (duration == 0)
+  {
+    return 999;
+  }
+  return duration * 0.034 / 2;
+}
+
+
+// ---------- RGB LED ----------
+
+// Turns each colour on (true) or off (false)
+void set_led(bool red, bool green, bool blue)
+{
+  if (red)
+  {
+    digitalWrite(red_led_pin, led_on);
+  }
+  else
+  {
+    digitalWrite(red_led_pin, led_off);
+  }
+
+  if (green)
+  {
+    digitalWrite(green_led_pin, led_on);
+  }
+  else
+  {
+    digitalWrite(green_led_pin, led_off);
+  }
+
+  if (blue)
+  {
+    digitalWrite(blue_led_pin, led_on);
+  }
+  else
+  {
+    digitalWrite(blue_led_pin, led_off);
+  }
+}
+
+void led_green()
+{
+  set_led(false, true, false);
+}
+
+void led_blue()
+{
+  set_led(false, false, true);
+}
+
+void led_red()
+{
+  set_led(true, false, false);
+}
+
+void led_yellow()
+{
+  set_led(true, true, false);   // red + green mixed = yellow
+}
+
+// Flips between red and yellow every 'blink_time' ms.
+// Call it as often as you like, it only changes the colour when it is time.
+void blink_red_yellow()
+{
+  if (millis() - last_blink >= blink_time)
+  {
+    last_blink = millis();
+    blink_is_red = !blink_is_red;
+
+    if (blink_is_red)
+    {
+      led_red();
+    }
+    else
+    {
+      led_yellow();
+    }
+  }
+}
+
+// Like delay(), but keeps the LED blinking while waiting
+void wait_and_blink(unsigned long ms)
+{
+  unsigned long begin = millis();
+  while (millis() - begin < ms)
+  {
+    blink_red_yellow();
+  }
+}
+
+
+// ---------- GETTING READY TO DRIVE STRAIGHT AGAIN ----------
+// Used after a stop and after dodging an obstacle. It clears the old
+// error and starts a speed ramp from 'from_speed', so the robot
+// speeds up smoothly instead of jumping.
+void restart_straight_driving(int from_speed)
+{
+  reset_counts();
+  total_error = 0;
+  old_error = 0;
+  ramp_start_speed = from_speed;
+  start_time = millis();   // restarts the speed ramp
+  last_check = start_time;
+}
+
+
+// ---------- PLANNED STOP ----------
+void do_stop()
+{
+  stop_count++;
+  Serial.print("Stop number ");
+  Serial.println(stop_count);
+
+  led_red();               // RED = stopped
+  stop_robot();
+  delay(stop_length);      // wait 1 second
+
+  restart_straight_driving(start_speed);
+  drive_ms = 0;            // start counting the next 3 seconds
+}
+
+
+// ---------- DODGE MOVES ----------
+
+// Turns right on the spot by 'degrees'. Only used once, right after the
+// robot has stopped for the obstacle.
+void turn_right(int degrees)
+{
+  long pulses = degrees * pivot_pulses_per_degree;
+  if (pulses <= 0)
+  {
+    return;
+  }
+
+  reset_counts();
+  unsigned long begin = millis();
+  bool left_done = false;
+  bool right_done = false;
+
+  digitalWrite(left_dir_pin, LOW);    // left wheel forward
+  digitalWrite(right_dir_pin, HIGH);  // right wheel backward
+  analogWrite(left_pwm_pin, turn_speed);
+  analogWrite(right_pwm_pin, turn_speed);
+
+  // Stop each wheel when it has counted enough. Gives up after 3 seconds just in case.
+  while ((left_done == false || right_done == false) && millis() - begin < 3000)
+  {
+    blink_red_yellow();
+
+    if (left_done == false && get_left() >= pulses)
+    {
+      analogWrite(left_pwm_pin, 0);
+      left_done = true;
+    }
+    if (right_done == false && get_right() >= pulses)
+    {
+      analogWrite(right_pwm_pin, 0);
+      right_done = true;
+    }
+  }
+  stop_robot();
+  digitalWrite(right_dir_pin, LOW);   // back to normal (both forward)
+}
+
+// Drives straight (keeping both wheels in sync) for 'pulses'.
+// It does NOT stop at the end, so the next move continues straight away.
+void dodge_straight(long pulses)
+{
+  if (pulses <= 0)
+  {
+    return;
+  }
+
+  reset_counts();
+  unsigned long begin = millis();
+
+  while ((get_left() + get_right()) / 2 < pulses && millis() - begin < 5000)
+  {
+    blink_red_yellow();
+
+    long error = get_left() - get_right();
+    int fix = Kp * error;
+    fix = constrain(fix, -max_fix, max_fix);
+
+    analogWrite(left_pwm_pin, constrain(dodge_speed - trim - fix, 0, 255));
+    analogWrite(right_pwm_pin, constrain(dodge_speed + trim + fix, 0, 255));
+    delay(10);
+  }
+}
+
+// Drives in a curve by 'degrees' without stopping. Both wheels go forward;
+// the outer wheel runs at dodge_speed and the inner wheel is kept at
+// 'arc_ratio' of the outer wheel's distance. The curve ends when the outer
+// wheel has gone far enough ahead of the inner wheel.
+void dodge_arc(bool curve_left, int degrees)
+{
+  long target = degrees * arc_pulses_per_degree;
+  reset_counts();
+  unsigned long begin = millis();
+
+  while (millis() - begin < 3000)
+  {
+    blink_red_yellow();
+
+    long outer;
+    long inner;
+    if (curve_left)
+    {
+      outer = get_right();     // curving left: the right wheel is on the outside
+      inner = get_left();
+    }
+    else
+    {
+      outer = get_left();      // curving right: the left wheel is on the outside
+      inner = get_right();
+    }
+
+    if (outer - inner >= target)
+    {
+      break;                   // curved enough
+    }
+
+    // The inner wheel should have travelled arc_ratio x the outer wheel's distance.
+    // If it is behind, speed it up. If it is ahead, slow it down.
+    float wanted_inner = outer * arc_ratio;
+    int fix = Kp * (wanted_inner - inner);
+    fix = constrain(fix, -max_fix, max_fix);
+
+    int inner_pwm = dodge_speed * arc_ratio + fix;
+    int outer_pwm = dodge_speed;
+
+    int left_pwm;
+    int right_pwm;
+    if (curve_left)
+    {
+      left_pwm = inner_pwm - trim;
+      right_pwm = outer_pwm + trim;
+    }
+    else
+    {
+      left_pwm = outer_pwm - trim;
+      right_pwm = inner_pwm + trim;
+    }
+
+    analogWrite(left_pwm_pin, constrain(left_pwm, 0, 255));
+    analogWrite(right_pwm_pin, constrain(right_pwm, 0, 255));
+    delay(10);
+  }
+}
+
+// The whole dodge. The robot leaves the line at a small angle, passes the
+// object, then comes back to the line, so it ends up on the same line it
+// started on, facing the same way.
+void avoid_obstacle()
+{
+  Serial.println("Obstacle! Avoiding...");
+
+  last_blink = 0;          // makes the blinking start straight away
+  stop_robot();
+  wait_and_blink(settle_time);
+
+  // 1. Turn right on the spot (the robot has stopped, as before)
+  turn_right(avoid_angle);
+  wait_and_blink(pivot_pause);
+
+  // 2. From here the robot never stops. Legs and curves flow into each other.
+  dodge_straight(diagonal_out_pulses);   // away from the line
+  dodge_arc(true, avoid_angle);          // curve left: facing forward again
+  dodge_straight(pass_pulses);           // drive past the object
+  dodge_arc(true, avoid_angle);          // curve left: heading back toward the line
+  dodge_straight(diagonal_back_pulses);  // back toward the line
+  dodge_arc(false, final_arc_angle);     // curve right: facing forward on the line
+
+  // 3. Keep moving at the same speed and ramp up to normal speed
+  analogWrite(left_pwm_pin, dodge_speed - trim);
+  analogWrite(right_pwm_pin, dodge_speed + trim);
+  restart_straight_driving(dodge_speed);
+
+  close_count = 0;
+  slow_count = 0;
+  slow_mode = false;       // object is behind us now, so back to normal speed
+  avoid_count++;
+
+  led_green();             // back to normal driving
+
+  Serial.println("Back on the line, driving straight");
+}
+
+
+// Prints everything we saved during the first 1.5 seconds
+void print_log()
+{
+  Serial.println("time,L,R,error,left_pwm,right_pwm");
+  for (int i = 0; i < log_size; i++)
+  {
+    Serial.print(log_time[i]);
+    Serial.print(",");
+    Serial.print(log_left[i]);
+    Serial.print(",");
+    Serial.print(log_right[i]);
+    Serial.print(",");
+    Serial.print(log_left[i] - log_right[i]);
+    Serial.print(",");
+    Serial.print(log_left_pwm[i]);
+    Serial.print(",");
+    Serial.println(log_right_pwm[i]);
+  }
+}
+
+
+void setup()
+{
+  pinMode(left_pwm_pin, OUTPUT);
+  pinMode(right_pwm_pin, OUTPUT);
+  pinMode(left_dir_pin, OUTPUT);
+  pinMode(right_dir_pin, OUTPUT);
+  pinMode(left_sleep_pin, OUTPUT);
+  pinMode(right_sleep_pin, OUTPUT);
+  pinMode(left_encoder_pin, INPUT);
+  pinMode(right_encoder_pin, INPUT);
+  pinMode(trigger_pin, OUTPUT);
+  pinMode(echo_pin, INPUT);
+
+  pinMode(red_led_pin, OUTPUT);
+  pinMode(green_led_pin, OUTPUT);
+  pinMode(blue_led_pin, OUTPUT);
+  led_red();                 // red while the robot is waiting to start
+
+  digitalWrite(trigger_pin, LOW);
+  digitalWrite(left_sleep_pin, LOW);
+  digitalWrite(right_sleep_pin, LOW);
+  analogWrite(left_pwm_pin, 0);
+  analogWrite(right_pwm_pin, 0);
+  digitalWrite(left_dir_pin, LOW);
+  digitalWrite(right_dir_pin, LOW);
+
+  attachInterrupt(digitalPinToInterrupt(left_encoder_pin), count_left, RISING);
+  attachInterrupt(digitalPinToInterrupt(right_encoder_pin), count_right, RISING);
+
+  Serial.begin(115200);
+
+  delay(3000);   // time to put the robot down
+
+  reset_counts();
+  total_error = 0;
+  old_error = 0;
+  ramp_start_speed = start_speed;
+
+  digitalWrite(left_sleep_pin, HIGH);
+  digitalWrite(right_sleep_pin, HIGH);
+  delay(2);
+
+  led_green();               // we are about to drive
+
+  start_time = millis();
+  last_check = start_time;
+}
+
+
+void loop()
+{
+  unsigned long now = millis();
+  unsigned long elapsed = now - last_check;   // time since the last check
+
+  if (elapsed < check_every)
+  {
+    return;
+  }
+  last_check = now;
+
+  // Add to the "time spent driving" clock for the 3 second stops
+  drive_ms = drive_ms + elapsed;
+
+  // ----- Keep the robot straight -----
+  long left = get_left();
+  long right = get_right();
+
+  long error = left - right;
+  long change = error - old_error;
+  old_error = error;
+  total_error = total_error + error;
+  total_error = constrain(total_error, -200, 200);
+
+  int fix = Kp * error + Ki * total_error + Kd * change;
+  fix = constrain(fix, -max_fix, max_fix);
+
+  unsigned long time_running = now - start_time;
+  int speed;
+  if (time_running < ramp_time)
+  {
+    float progress = (float)time_running / ramp_time;
+    speed = ramp_start_speed + (full_speed - ramp_start_speed) * progress;
+  }
+  else
+  {
+    speed = full_speed;
+  }
+
+  // If an object is ahead, never go faster than the slow speed
+  if (slow_mode == true && speed > slow_speed)
+  {
+    speed = slow_speed;
+  }
+
+  // ----- LED shows the current driving mode -----
+  if (slow_mode == true)
+  {
+    led_blue();              // BLUE = slowing down
+  }
+  else
+  {
+    led_green();             // GREEN = normal driving
+  }
+
+  int left_pwm = speed - trim - fix;
+  int right_pwm = speed + trim + fix;
+  left_pwm = constrain(left_pwm, 0, 255);
+  right_pwm = constrain(right_pwm, 0, 255);
+
+  analogWrite(left_pwm_pin, left_pwm);
+  analogWrite(right_pwm_pin, right_pwm);
+
+  // ----- Startup log, then slow status prints -----
+  if (log_position < log_size)
+  {
+    log_time[log_position] = time_running;
+    log_left[log_position] = left;
+    log_right[log_position] = right;
+    log_left_pwm[log_position] = left_pwm;
+    log_right_pwm[log_position] = right_pwm;
+    log_position++;
+  }
+  else if (log_printed == false)
+  {
+    print_log();
+    log_printed = true;
+    last_print = now;
+  }
+  else if (now - last_print >= 250)
+  {
+    last_print = now;
+    Serial.print("L: ");
+    Serial.print(left);
+    Serial.print("  R: ");
+    Serial.print(right);
+    Serial.print("  error: ");
+    Serial.print(error);
+    Serial.print("  PWM L/R: ");
+    Serial.print(left_pwm);
+    Serial.print("/");
+    Serial.println(right_pwm);
+  }
+
+  // ----- Look for an obstacle (about every 30 ms) -----
+  // This comes before the planned stop, so an obstacle always wins
+  if (avoid_count < max_avoidances && now - last_sensor_time >= 30)
+  {
+    last_sensor_time = now;
+    long distance = read_distance();
+
+    // Slow-down zone: also needs 2 readings in a row, so the speed doesn't flicker
+    if (distance < slow_distance)
+    {
+      slow_count++;
+    }
+    else
+    {
+      slow_count = 0;
+    }
+    slow_mode = (slow_count >= 2);
+
+    // Needs 2 close readings in a row, so one bad reading doesn't trigger it
+    if (distance < obstacle_distance)
+    {
+      close_count++;
+    }
+    else
+    {
+      close_count = 0;
+    }
+
+    if (close_count >= 2)
+    {
+      avoid_obstacle();
+      return;   // skip the stop check this time, start fresh next loop
+    }
+  }
+
+  // ----- Time for a planned stop? -----
+  if (stop_count < max_stops && drive_ms >= stop_every)
+  {
+    do_stop();
+  }
+}
