@@ -40,6 +40,11 @@ Photo: [Final bot pic 2](Photos/Final%20bot%20pic%202.jpg)
 10. [Development history](#development-history)
 11. [Repository structure](#repository-structure)
 
+<p align="center">
+  <img src="Photos/Final%20bot%20pic%202.jpg" alt="The finished robot" width="600"><br>
+  <em>The finished robot</em>
+</p>
+
 ---
 
 ## The task
