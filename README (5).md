@@ -11,9 +11,9 @@
 
 *PDE4446 Motion Control, Coursework 1, MDX*
 
-<img src="Photos/final_bot_pic_2.jpg" alt="The finished robot with all hardware integrated" width="450">
+<img src="Photos/Final%20bot%20pic%202.jpg" alt="The finished robot with all hardware integrated" width="450">
 
-Photo: [Final bot pic 2](Photos/final_bot_pic_2.jpg)
+Photo: [Final bot pic 2](Photos/Final%20bot%20pic%202.jpg)
 
 </div>
 
@@ -114,9 +114,9 @@ Power wiring and resistor values are not shown (TODO: add them if you want a ful
 
 ### The finished robot
 
-<img src="Photos/final_bot_pic_2.jpg" alt="Final robot, all hardware integrated" width="450">
+<img src="Photos/Final%20bot%20pic%202.jpg" alt="Final robot, all hardware integrated" width="450">
 
-Photo: [Final bot pic 2](Photos/final_bot_pic_2.jpg)
+Photo: [Final bot pic 2](Photos/Final%20bot%20pic%202.jpg)
 
 All parts are integrated on the chassis: the HC-SR04 on a 3D-printed mount at the front, the LCD and power switch on top of a 3D-printed case that holds the wiring, and the encoders on the motor and wheel assemblies.
 
@@ -209,29 +209,29 @@ All tuning values are at the top of the sketch.
 
 The track is two parallel straight lines, one for each wheel. They were marked with a **self-levelling laser level**, so they are straight and parallel, and red insulation tape was stuck along the laser lines. Each wheel follows its own tape line, so any drift is easy to see.
 
-<img src="Photos/test_track_red_tape_laser_leveler.jpg" alt="Test track: two red tape lines laid out with a laser level" width="400">
+<img src="Photos/Test%20Track%20with%20red%20tape%20and%20laser%20leveler.jpg" alt="Test track: two red tape lines laid out with a laser level" width="400">
 
-Photo: [Test Track with red tape and laser leveler](Photos/test_track_red_tape_laser_leveler.jpg)
+Photo: [Test Track with red tape and laser leveler](Photos/Test%20Track%20with%20red%20tape%20and%20laser%20leveler.jpg)
 
 ### Evidence from the tests
 
 **1. Why correction was needed (first encoder test).** In the first test of the encoders, before the correction was tuned, the left wheel counted more pulses than the right on every reading. After ten readings the left count was 8479 and the right count was 7741, a gap of 738 pulses (about 8.7 percent), so the robot would curve to the right.
 
-<img src="Photos/encoder_pulses_initial_test.jpg" alt="Serial Monitor showing left and right encoder counts drifting apart" width="500">
+<img src="Photos/Encoder%20pulses.jpg" alt="Serial Monitor showing left and right encoder counts drifting apart" width="500">
 
-Photo: [Encoder pulses](Photos/encoder_pulses_initial_test.jpg)
+Photo: [Encoder pulses](Photos/Encoder%20pulses.jpg)
 
 **2. After adding the correction.** The Serial Monitor shows the left and right counts, the error (left minus right) and the PWM sent to each motor to cancel it. With counts at about 26,500 on each wheel the error stayed between 0 and 2 pulses, and the PWM values shifted by a few steps either side to hold it there. (This log is from an earlier version of the sketch, which printed `err:` instead of `error:`.)
 
-<img src="Photos/serial_monitor_encoder_pulses_and_error.png" alt="Serial Monitor with left, right, error and PWM" width="650">
+<img src="Photos/Serial%20monitor_encoder%20pulses%20and%20error.png" alt="Serial Monitor with left, right, error and PWM" width="650">
 
-Screenshot: [Serial monitor_encoder pulses and error](Photos/serial_monitor_encoder_pulses_and_error.png)
+Screenshot: [Serial monitor_encoder pulses and error](Photos/Serial%20monitor_encoder%20pulses%20and%20error.png)
 
 **3. The error fix in the code.** The correction combines the three terms and is then limited, and the sum of past errors is kept between -200 and 200 so it cannot grow without limit:
 
-<img src="Photos/error_fix_in_code.png" alt="The PID correction lines in the sketch" width="550">
+<img src="Photos/Error%20fix%20in%20code.png" alt="The PID correction lines in the sketch" width="550">
 
-Screenshot: [Error fix in code](Photos/error_fix_in_code.png)
+Screenshot: [Error fix in code](Photos/Error%20fix%20in%20code.png)
 
 ### Test videos
 
