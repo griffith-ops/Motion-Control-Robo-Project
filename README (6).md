@@ -235,15 +235,15 @@ Screenshot: [Error fix in code](Photos/Error%20fix%20in%20code.png)
 
 ### Test videos
 
-The videos are in the [`Videos`](Videos) folder.
+The videos are hosted on Google Drive (click a name to watch). Make sure each Drive link is set to "Anyone with the link can view".
 
 | Video | What it shows |
 | --- | --- |
-| [Initial component setup on breadboard](Videos/Initial%20component%20setup%20on%20breadboard.mp4) | Every component tested on a breadboard before the real rig was built |
-| [Initial Run](Videos/Initial%20Run.mp4) | One of the first runs, before the 3D-printed parts and proper mounting |
-| [LCD display with status](Videos/LCD%20display%20with%20status.mp4) | The LCD showing the course name, the start, the stops, the turning and the obstacle avoidance |
-| [Run with obstacle upright](Videos/Run%20with%20obstacle%20upright.mp4) | The final test run with a mock cone of similar size to the coursework cone, standing upright |
-| [Run with obstacle in tilted](Videos/Run%20with%20obstacle%20in%20tilted.mp4) | The final test run at home with the mock cone tilted |
+| [Initial component setup on breadboard](https://drive.google.com/file/d/1SgtsfTxVMq9ia4q-kLrMjm9J2QuNMeD1/view?usp=drive_link) | Every component tested on a breadboard before the real rig was built |
+| [Initial Run](https://drive.google.com/file/d/1MAqWBOAzTX9HmGL4wpJoJIAXMO1AiFos/view?usp=drive_link) | One of the first runs, before the 3D-printed parts and proper mounting |
+| [LCD display with status](https://drive.google.com/file/d/1Vy6zEga6GmnaFKvMfnLMVSb5IEgA0H9s/view?usp=drive_link) | The LCD showing the course name, the start, the stops, the turning and the obstacle avoidance |
+| [Run with obstacle upright](https://drive.google.com/file/d/1UjWNcOYzJZ8llFkUoBQR5Mnwxmcs4fAc/view?usp=drive_link) | The final test run with a mock cone of similar size to the coursework cone, standing upright |
+| [Run with obstacle in tilted](https://drive.google.com/file/d/1UYXlWtGiBjKNZo7_CpFvnOutC8_5DXOk/view?usp=drive_link) | The final test run at home with the mock cone tilted |
 
 ### Results table
 
@@ -261,7 +261,7 @@ Each requirement was tested several times. Results are recorded below.
 | Mode LEDs | Correct colour in every mode | TODO | TODO | TODO |
 | Full run | Total time over 446.8 cm (s) | TODO | TODO | TODO |
 
-Photos and videos of the tests are in [`Photos`](Photos) and [`Videos`](Videos).
+Photos of the tests are in [`Photos`](Photos). The videos are linked in the table above.
 
 ### Discussion
 
@@ -303,7 +303,7 @@ Motion-Control-Robo-Project/
 ├── Iterations/              Every version run on the bot, built up one component at a time
 ├── Design Files/            Circuit diagram and design files
 ├── Photos/                  Final robot, test track, encoder and serial monitor evidence
-├── Videos/                  Test videos (breadboard, first run, LCD, obstacle runs)
+├── Videos/                  Other videos (the main test videos are linked from Google Drive)
 └── README.md
 ```
 
