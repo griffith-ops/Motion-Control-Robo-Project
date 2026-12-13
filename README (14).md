@@ -337,5 +337,5 @@ Motion-Control-Robo-Project/
 | 1. Finding errors and debugging | Helped read Serial Monitor output and explain faults such as the robot drifting to one side, the startup veer, and the robot driving in a circle. Also helped find wiring and logic mistakes, for example swapped sleep pins. |
 | 2. Tuning and testing | Explained which values to change (speed, `trim`, the PID constants, distances, turn angles, pulses per degree), so the team could tune them on the track and record the results. |
 | 3. Cleaning up and explaining the code | Helped make the final sketch easier to read and explained it line by line, so the team can present and defend it. |
-| 4. Documentation | Helped draft and structure this README, the circuit diagram and the banner. The photos, videos, test data, dates and results are the team's own. |
+| 4. Documentation | Used AI for initial drafting, refinement, and structuring of the README, circuit diagram, and banner. All photos, videos, test data, dates, and results are the team's own. |
 
