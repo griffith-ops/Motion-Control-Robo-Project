@@ -57,7 +57,7 @@ Build a mobile robot with sensors that travels along a defined route and:
 - returns to the original path and normal speed,
 - shows the current operating mode on an **LED**.
 
-The test track is **446.8 cm** long. The fastest robot that meets every requirement earns a bonus.
+The coursework track is **446.8 cm** long. The fastest robot that meets every requirement earns a bonus.
 
 ## The test object
 
@@ -74,7 +74,8 @@ Photo: [Box](Photos/Box.jpg)
 | Waiting to start | Red | Hello MDX / PDE4446 CW 1, then "Lets go yeah!!!" | One beep |
 | Normal driving | Green | Driving Straight | Silent |
 | Slowing down (object within 60 cm) | Blue | Slowing Down / Object ahead | Silent |
-| Planned stop (1 s) | Red | Stopped / Stop n of 3 | Silent |
+| Planned stop (1 s), after a smooth slow-down | Red | Stopped / Stop n of 3 | Silent |
+| Finished (end of the track) | Red | Finished | Silent |
 | Dodging the obstacle | Blinking red and yellow | Turning right, Moving away, Curving left, Passing object, Returning to the line, Curving right | Reversing-style beeps |
 
 ```mermaid
@@ -85,6 +86,7 @@ stateDiagram-v2
     Driving --> Stopped: 3 s timer
     Stopped --> Driving: after 1 s
     Driving --> Slowing: under 60 cm
+    Driving --> Finished: finish time
     Slowing --> Driving: clear
     Slowing --> Dodging: under 20 cm
     Dodging --> Stopped: 3 s timer
@@ -162,6 +164,7 @@ All parts are integrated on the chassis: the HC-SR04 on a 3D-printed mount at th
 - **The ultrasonic sensor** is used for obstacle detection. Two readings in a row are needed before it acts, which filters single wrong readings.
 - **A PID-style correction** compares the left and right wheel counts every 20 ms and adjusts the two motor speeds.
 - **No IMU (gyroscope) was used.** The brief needs straight driving and a return to the original path, and the two encoders with error correction already did this well: the robot followed the line almost perfectly and came back from the dodge with a mean deviation of 0.5 cm. An IMU would have added another sensor to wire, read and calibrate, and the extra accuracy was not needed to meet the requirements. It remains a possible improvement (see Limitations).
+- **A timed finish stop** ends the run, because counting encoder pulses is not reliable after the dodge (the turns and curves add pulses that are not forward distance). The time is easy to retune for a different track length.
 - **Timers based on `millis()`**, not `delay()`, run the LED blinking, the buzzer and the 3-second stop timer, so nothing freezes the robot while it moves.
 
 ## How the control works
@@ -181,6 +184,8 @@ right PWM = speed + trim + fix
 ### 2. Planned stops
 
 A timer counts 3 seconds of route time. When it is reached, the robot stops for 1 second (red LED, "Stop n of 3"), then the timer restarts. This happens 3 times, so the stops happen at about 3 s, 7 s and 11 s after the start. The stops depend only on time, not on distance. The timer keeps counting during the obstacle dodge, so a stop can happen at any point on the route.
+
+**Smooth stops.** The robot does not brake suddenly. During the last `stop_slowdown_time` ms before each stop (500 ms by default), its speed falls evenly to zero, so it comes to rest gently. The moments of the stops do not change. This also applies if a stop happens in the middle of the dodge.
 
 ### 3. Obstacle detection and speed reduction
 
@@ -207,6 +212,12 @@ flowchart TD
 
 Angles are converted to encoder pulses with two calibration numbers: 2.0 pulses per degree for the turn on the spot, and 4.0 for the curves. Curves keep the inner wheel at 10% of the outer wheel's distance (`arc_ratio = 0.10`).
 
+### 5. Stopping at the finish line
+
+So that nobody has to pick the robot up at the end of the track, it stops by itself. A run clock starts when the robot starts moving and keeps counting through the three stops and the dodge. When it reaches `finish_time`, the robot has slowed smoothly over the last `finish_slowdown_time` ms (500 ms by default), stopped, shown "Finished" with the red LED, and switched its motor drivers off. If the time arrives in the middle of the dodge, it still stops.
+
+The finish is **timed, not measured**. On the 360 cm test track, `finish_time` was set from the measured full-run time of about 17 s, then adjusted by trial. A bigger value makes the robot stop further along the track and a smaller one makes it stop sooner. It must be set again for a different track length.
+
 ## Getting started
 
 ### Requirements
@@ -218,7 +229,7 @@ Angles are converted to encoder pulses with two calibration numbers: 2.0 pulses 
 ### Run it
 
 1. Clone or download this repository.
-2. Open `Final Code/drive_stops_anywhere.ino` in the Arduino IDE. The IDE will offer to move it into a folder called `drive_stops_anywhere`. Click **OK**.
+2. Open the final sketch in the Arduino IDE: [`Final Code/timed_finish`](https://github.com/griffith-ops/Motion-Control-Robo-Project/tree/main/Final%20Code/timed_finish) (the file `timed_finish.ino`).
 3. Select your board and port, then click **Upload**.
 4. Put the robot on the start line and switch it on. The LCD shows the welcome message for about 3 seconds, then the robot drives.
 5. Open the Serial Monitor at **115200 baud**. It first prints a table of the first 75 control steps (time, left and right counts, error, left and right PWM) as comma separated values, then one status line every 250 ms.
@@ -234,6 +245,9 @@ All tuning values are at the top of the sketch.
 | Faster or slower straight driving | `full_speed`, then adjust `trim` (it changes with speed) |
 | Robot drifts to one side | `trim` |
 | Slow down earlier or later | `slow_distance`, `slow_speed` |
+| Gentler or sharper slow-down before each stop | `stop_slowdown_time` (bigger is gentler) |
+| Robot stops too early or too late at the finish | `finish_time` (bigger stops further along the track, smaller stops sooner) |
+| Gentler or sharper braking at the finish | `finish_slowdown_time` (bigger is gentler) |
 | Stop closer to or further from the cone | `obstacle_distance` |
 | Turns too big or too small | `pivot_pulses_per_degree` and `arc_pulses_per_degree` (keep the second twice the first) |
 | Dodge ends left or right of the line | `diagonal_back_pulses` (longer ends further left) |
@@ -244,7 +258,7 @@ All tuning values are at the top of the sketch.
 
 ### Test track
 
-The track is two parallel straight lines, one for each wheel. They were marked with a **self-levelling laser level**, so they are straight and parallel, and red insulation tape was stuck along the laser lines. Each wheel follows its own tape line, so any drift is easy to see.
+The track is two parallel straight lines, one for each wheel. They were marked with a **self-levelling laser level**, so they are straight and parallel, and red insulation tape was stuck along the laser lines. Each wheel follows its own tape line, so any drift is easy to see. The home test track is **360 cm** long.
 
 <img src="Photos/Test%20Track%20with%20red%20tape%20and%20laser%20leveler.jpg" alt="Test track: two red tape lines laid out with a laser level" width="400">
 
@@ -294,7 +308,7 @@ Results from the final rig. Straight-line driving and the dodge can be seen in t
 | Obstacle detection | The robot detects the object and slows down. Tested with the cone and with a box of 10 x 10 x 12 cm, each upright and tilted | Yes. It detected the object and slowed down in every case |
 | Dodge | Avoids the object and returns to the line | Avoided the object well and returned to the line with a mean deviation of 0.5 cm |
 | Mode LEDs | Correct colour in every mode | Yes, correct in every mode |
-| Full run | Completes the track and all requirements | Yes. The total time over 446.8 cm was not recorded |
+| Full run | Completes the track and all requirements | Yes. On the 360 cm test track the full run, including the 3 stops and the obstacle dodge, took 17 s, and the robot stopped at the end by itself. The time over the 446.8 cm coursework track was not recorded |
 
 Photos of the tests are in [`Photos`](Photos). The videos are linked in the table above.
 
@@ -306,12 +320,12 @@ The connections to the different hardware and components went well. The encoder 
 
 - **The dodge is a fixed path.** It is measured in encoder pulses and the sensor is not used during it. It works for a cone of the expected size with free space on the right, but it cannot adapt to a different obstacle.
 - **Stop positions depend on time, not distance.** A stop period that contains the dodge covers less ground, so the three stops are not always evenly spaced.
-- **Stops at speed coast a little.** The motors are cut straight to zero, so the robot rolls on slightly, and the stop position varies from run to run.
+- **The finish stop is timed, not measured.** The stopping point depends on battery level and grip, and the time has to be set again for a different track length (the test track was 360 cm and the coursework track is 446.8 cm). It also assumes the robot dodges one obstacle during the run.
 - **Calibration depends on conditions.** Battery charge, floor surface and wheel slip change the best values for `trim` and the pulse counts, so they need re-checking before a run.
 - **Narrow sensor beam.** The ultrasonic sensor can miss a thin or angled object, or read it wrongly. Two readings in a row reduce, but do not remove, this.
 - **Only the first obstacle is dodged** and only to the right.
 
-Possible improvements: a gyroscope (for example an MPU6050 on the same I2C bus) for accurate heading, a side-facing ultrasonic sensor to adapt the pass distance, and a short ramp-down before each planned stop.
+Possible improvements: a gyroscope (for example an MPU6050 on the same I2C bus) for accurate heading, a side-facing ultrasonic sensor to adapt the pass distance, and a distance-based finish (for example a marker or wall at the end of the track) instead of a timer.
 
 ## Development history
 
@@ -324,9 +338,10 @@ The code was built step by step on the robot. The [`Iterations`](Iterations) fol
 | 15 Nov 2026 | Obstacle detection and first dodge (90 degree turns) |
 | 15 Nov 2026 | Planned stops, slow-down zone |
 | 21 Nov 2026 | RGB LED modes, LCD messages, buzzer |
-| 22 Nov 2026 | `drive_stops_anywhere`: planned stops can happen in the middle of the dodge (this version is in `Iterations`) |
+| 22 Nov 2026 | `drive_stops_anywhere`: planned stops can happen in the middle of the dodge (earlier version, kept in the repository) |
 | 6 Dec 2026 | Smooth dodge with curves, tuned on the track |
 | 8 Dec 2026 | Latest test videos recorded |
+| 14 Dec 2026 | Smooth slow-down before each stop and a timed finish stop. This is the final code, `timed_finish` |
 
 Test videos were recorded on 8 Nov, 13 Nov, 22 Nov, 23 Nov and 8 Dec 2026.
 
@@ -334,7 +349,7 @@ Test videos were recorded on 8 Nov, 13 Nov, 22 Nov, 23 Nov and 8 Dec 2026.
 
 ```
 Motion-Control-Robo-Project/
-├── Final Code/              Final sketch, drive_stops_anywhere.ino (upload this one)
+├── Final Code/              timed_finish, the final sketch (upload this one)
 ├── Iterations/              Every version run on the bot, built up one component at a time
 ├── Design Files/            Banner and design files
 ├── Photos/                  Final robot, test track, circuit diagram, encoder and serial monitor evidence
