@@ -169,6 +169,14 @@ All parts are integrated on the chassis: the HC-SR04 on a 3D-printed mount at th
 
 ## How the control works
 
+### Control loop diagram
+
+<img src="Photos/closed_loop_control.png" alt="Closed loop control diagram: the encoders measure left and right pulses, the error is fed to the PID controller, which corrects the motor PWM" width="900">
+
+Diagram: [Closed loop control](Photos/closed_loop_control.png)
+
+The robot drives straight with a closed loop. The wheel encoders measure how far each wheel has turned, the difference between them is the error, and the PID controller adjusts the left and right motor PWM to bring that error back to zero. This repeats every 20 ms.
+
 ### 1. Driving straight
 
 Every 20 ms the code reads both encoder counts and calculates `error = left - right`. A positive error means the left wheel is ahead. The correction is:

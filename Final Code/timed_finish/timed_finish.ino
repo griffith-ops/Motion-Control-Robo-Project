@@ -88,7 +88,7 @@ int stop_slowdown_time = 500;   // ms of slowing down before each stop  <-- ADJU
 //   bigger number  = the robot drives longer, so it stops further along the track
 //   smaller number = the robot stops sooner, so it stops earlier on the track
 //   0              = no finish stop (the robot keeps driving)
-unsigned long finish_time = 16250;   // ms from the start until the robot has stopped  <-- ADJUST
+unsigned long finish_time = 16600;   // ms from the start until the robot has stopped  <-- ADJUST
                                      // (17250 = about 17 s run + half of the slowdown below)
 int finish_slowdown_time = 500;      // ms of slowing down before the finish (bigger = gentler)
 unsigned long run_start_time = 0;    // when the run began (set in setup)
